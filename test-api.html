@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Software Agent API Test</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            max-width: 800px;
+            margin: 40px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            margin-top: 0;
+        }
+        .endpoint {
+            background: #f8f8f8;
+            padding: 20px;
+            margin: 20px 0;
+            border-left: 4px solid #4CAF50;
+            border-radius: 4px;
+        }
+        .endpoint h3 {
+            margin-top: 0;
+            color: #4CAF50;
+        }
+        code {
+            background: #e8e8e8;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+        }
+        .method {
+            display: inline-block;
+            padding: 4px 8px;
+            background: #2196F3;
+            color: white;
+            border-radius: 4px;
+            font-weight: bold;
+            margin-right: 10px;
+        }
+        .note {
+            background: #fff3cd;
+            border-left: 4px solid #ffc107;
+            padding: 15px;
+            margin: 20px 0;
+            border-radius: 4px;
+        }
+        .success {
+            background: #d4edda;
+            border-left: 4px solid #28a745;
+            padding: 15px;
+            margin: 20px 0;
+            border-radius: 4px;
+        }
+        pre {
+            background: #2d2d2d;
+            color: #f8f8f2;
+            padding: 15px;
+            border-radius: 4px;
+            overflow-x: auto;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🤖 Software Agent API</h1>
+        
+        <div class="success">
+            <strong>✓ Server is running!</strong> The API is available at <code>http://localhost:2905</code>
+        </div>
+
+        <h2>Available Endpoints</h2>
+
+        <div class="endpoint">
+            <h3><span class="method">POST</span> /api/agent</h3>
+            <p>Chat with the AI agent using RAG (Retrieval-Augmented Generation) from your indexed codebase.</p>
+            <strong>Request Body:</strong>
+            <pre>{
+  "text": "Your question here",
+  "thread_id": "unique-thread-id",
+  "jiraDescription": "Optional Jira ticket context"
+}</pre>
+            <strong>Features:</strong>
+            <ul>
+                <li>Maintains conversation history per thread_id</li>
+                <li>Retrieves relevant context from ChromaDB vector store</li>
+                <li>Streams responses in real-time (SSE)</li>
+                <li>Can analyze Jira tickets and provide technical assessments</li>
+                <li>Returns code changes in structured format when requested</li>
+            </ul>
+        </div>
+
+        <div class="endpoint">
+            <h3><span class="method">POST</span> /api/index-repo</h3>
+            <p>Index a local repository into the vector database for semantic search.</p>
+            <strong>Request Body:</strong>
+            <pre>{
+  "repoPath": "/absolute/path/to/your/repo"
+}</pre>
+            <strong>Features:</strong>
+            <ul>
+                <li>Recursively scans repository files</li>
+                <li>Filters out binaries, node_modules, and build artifacts</li>
+                <li>Chunks code into 1000-character segments with 200-char overlap</li>
+                <li>Stores embeddings in ChromaDB collection</li>
+            </ul>
+        </div>
+
+        <h2>Testing with curl</h2>
+        
+        <p><strong>Test the agent endpoint:</strong></p>
+        <pre>curl -X POST http://localhost:2905/api/agent \
+  -H "Content-Type: application/json" \
+  -d '{
+    "text": "What is this API for?",
+    "thread_id": "test-thread-1"
+  }'</pre>
+
+        <p><strong>Index a repository:</strong></p>
+        <pre>curl -X POST http://localhost:2905/api/index-repo \
+  -H "Content-Type: application/json" \
+  -d '{
+    "repoPath": "/Users/kochije/Projects/software-agent-api"
+  }'</pre>
+
+        <div class="note">
+            <strong>⚠️ Prerequisites:</strong>
+            <ul>
+                <li><strong>ChromaDB:</strong> Must be running at <code>http://localhost:8000</code></li>
+                <li><strong>OpenAI API Key:</strong> Required in <code>.env</code> file</li>
+                <li><strong>GitHub Token:</strong> Optional, for repository access</li>
+            </ul>
+            <p>Start ChromaDB with: <code>docker run -p 8000:8000 chromadb/chroma</code></p>
+        </div>
+
+        <h2>Architecture</h2>
+        <ul>
+            <li><strong>Framework:</strong> Express.js with TypeScript</li>
+            <li><strong>AI/LLM:</strong> LangChain + OpenAI (GPT-5)</li>
+            <li><strong>Vector DB:</strong> ChromaDB (for RAG)</li>
+            <li><strong>Embeddings:</strong> OpenAI text-embedding-3-small</li>
+            <li><strong>Response Mode:</strong> Server-Sent Events (SSE) streaming</li>
+        </ul>
+    </div>
+</body>
+</html>

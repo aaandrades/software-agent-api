@@ -1,16 +1,16 @@
 import { Request, Response, NextFunction } from "express";
-import { z, ZodError } from "zod";
+import { z, ZodError, ZodRawShape } from "zod";
 
 import { StatusCodes } from "http-status-codes";
 
-export function validateData(schema: z.ZodObject<any, any>) {
+export function validateData(schema: z.ZodObject<ZodRawShape>) {
   return (req: Request, res: Response, next: NextFunction) => {
     try {
       schema.parse(req.body);
       next();
     } catch (error) {
       if (error instanceof ZodError) {
-        const errorMessages = error.errors.map((issue: any) => ({
+        const errorMessages = error.errors.map((issue) => ({
           message: `${issue.path.join(".")} is ${issue.message}`,
         }));
         res

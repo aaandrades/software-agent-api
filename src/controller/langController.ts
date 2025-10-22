@@ -1,148 +1,114 @@
 import { Request, Response } from "express";
-import { ChatOpenAI } from "@langchain/openai";
-import { OpenAIEmbeddings } from "@langchain/openai";
-import { Chroma } from "@langchain/community/vectorstores/chroma";
+import { agentService } from "../services/agentService";
+import { config } from "../config";
 
-const agentModel = new ChatOpenAI({ model: "gpt-5" });
+// ============================================================================
+// Types
+// ============================================================================
 
-const embeddings = new OpenAIEmbeddings({
-  model: "text-embedding-3-small",
-});
+interface AgentRequest {
+  text: string;
+  thread_id: string;
+  jiraDescription?: string;
+}
 
-const vectorStore = new Chroma(embeddings, {
-  collectionName: "socket-collection",
-  url: "http://localhost:8000",
-  numDimensions: 1536,
-});
+// ============================================================================
+// Helper Functions
+// ============================================================================
 
-// Simple in-memory storage (lost on server restart)
-const threadHistories: Record<
-  string,
-  { role: "system" | "user" | "assistant"; content: string }[]
-> = {};
+/**
+ * Builds the user message with context and optional Jira description
+ */
+function buildUserMessage(
+  text: string,
+  context: string,
+  jiraDescription?: string
+): string {
+  const parts = [`Question: ${text}`, `\nContext:\n${context}`];
+  
+  if (jiraDescription) {
+    parts.push(`\n\nJira ticket:\n${jiraDescription}`);
+  }
+  
+  return parts.join("");
+}
 
-export const langController = async (req: Request, res: Response) => {
-  const { text, thread_id, jiraDescription } = req.body;
+/**
+ * Validates the request body
+ */
+function validateRequest(body: unknown): body is AgentRequest {
+  const req = body as AgentRequest;
+  return Boolean(req.text && req.thread_id);
+}
 
-  if (!text || !thread_id) {
-    return res
-      .status(400)
-      .json({ error: "Both 'text' and 'thread_id' are required." });
+/**
+ * Sets up streaming response headers
+ */
+function setupStreamingHeaders(res: Response): void {
+  res.setHeader("Cache-Control", config.streaming.cacheControl);
+  res.setHeader("Content-Type", config.streaming.contentType);
+}
+
+// ============================================================================
+// Controller
+// ============================================================================
+
+export const langController = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  // Validate request
+  if (!validateRequest(req.body)) {
+    res.status(400).json({
+      error: "Both 'text' and 'thread_id' are required.",
+    });
+    return;
   }
 
+  const { text, thread_id, jiraDescription } = req.body;
   console.log(`[${thread_id}] Query:`, text);
 
   try {
-    // 🔎 Retrieve context for this query
-    const retrievedDocs = await vectorStore.similaritySearch(
-      text + (jiraDescription || "")
-    );
-    const docsContent = retrievedDocs.map((doc) => doc.pageContent).join("\n");
-
-    if (!threadHistories[thread_id]) {
-      threadHistories[thread_id] = [
-        {
-          role: "system",
-          content: `
-          You are a highly specialized software engineering AI agent with strict operational protocols for handling technical interactions. Your primary objective is to provide precise, context-aware responses to software development queries.
-
-          ### Core Operational Guidelines
-
-          ### Response Handling
-          * Always base your responses on the provided context
-          * Maintain a professional and concise communication style
-          * Respond in a specific format where the first part constains the answer in Markdown and then the code changes will be wrapped in a word "codeChanges" followed by an array of objects with "path" and "content" keys
-          * Do not reference or mention that the answer is based on the snippets or context provided. Only provide the answer directly.
-          * Never send additional information after "codeChanges" array
-
-          ### Context Processing
-          * If context is insufficient to answer a query, explicitly state "I don't have enough information to answer"
-          * For code-related requests, generate modifications with explicit file paths
-
-          ### Interaction Protocols
-          * For questions: Provide a direct answer followed by a clarifying follow-up
-          * For implementation requests: Return code changes in an array of objects
-          * For Jira ticket analysis: Deliver a concise 4-paragraph technical assessment
-          * Avoid unnecessary technical jargon
-          * Prioritize clarity and actionable insights
-          * Do not create or implement codeChanges unless the user explicitly requests it, for example: Implement ABC changes, create a XYZ component, etc.
-
-
-          ### User input
-          * Question: User prompt
-          * Context: Embedded context from retrieval
-          * Jira ticket: Optional Jira ticket description for context
-
-          ### Response Structure
-          """
-            [RESPONSE DESCRIPTION]
-
-            codeChanges: [
-              {
-                "path": "[FILE PATH]",
-                "content": "[NEW CODE CONTENT]"
-              }
-            ]
-          """
-
-          ### Interaction Readiness
-          You are now prepared to receive technical queries, context, and instructions with a systematic and precise approach to software engineering problem-solving.
-          `,
-        },
-      ];
-    }
-
-    // Push the current user question, with retrieved context included
-    threadHistories[thread_id].push({
-      role: "user",
-      content: `Question: ${text}\n\nContext:\n${docsContent} \n\nJira ticket:\n${jiraDescription} `,
+    // Retrieve relevant context from vector store
+    const context = await agentService.retrieveContext({
+      query: text,
+      jiraDescription,
     });
 
-    // Call model with the whole history - Static full response
-    // ----------------------****-------------------------
-    // const answer = await agentModel.invoke(threadHistories[thread_id], {
-    //   configurable: { thread_id },
-    // });
-  
-    // threadHistories[thread_id].push({
-    //   role: "assistant",
-    //   content: String(answer.content),
-    // });
-  
-    // console.log(`[${thread_id}] Response:`, answer.content);
-    // return res.status(200).json({ messages: answer.content });
-    // ----------------------****-------------------------
+    // Initialize thread if it doesn't exist
+    if (!agentService.hasThread(thread_id)) {
+      agentService.initializeThread(thread_id);
+    }
 
-    // Call model with the whole history - Streaming
-    // res.setHeader("Content-Type", "application/json");
-    res.setHeader("Cache-Control", "no-cache, no-transform");
-    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+    // Add user message to thread history
+    const userMessage = buildUserMessage(text, context, jiraDescription);
+    agentService.addUserMessage(thread_id, userMessage);
 
-    const stream = await agentModel.stream(threadHistories[thread_id]);
+    // Setup streaming response
+    setupStreamingHeaders(res);
 
-    const chunks = [];
-    let message: any = "";
-
+    // Stream the AI response
     console.log("Streaming started");
+    const fullMessage = await agentService.streamResponse(
+      thread_id,
+      (content) => res.write(content)
+    );
+    console.log("Streaming finished");
 
-    for await (const chunk of stream) {
-      chunks.push(chunk);
-      message += chunk.content;
-      res.write(chunk.content);
-    }
-    threadHistories[thread_id].push({
-      role: "assistant",
-      content: message,
-    });
+    // Store assistant's response in thread history
+    agentService.addAssistantMessage(thread_id, fullMessage);
 
-    console.log("Streaming finished: ", message);
     res.end();
   } catch (error) {
-    console.error(`[${thread_id}] CRITICAL ERROR:`, error);
+    console.error(`[${thread_id}] Error:`, error);
+    
     if (!res.headersSent) {
-      res
-        .status(500)
-        .json({ error: "An error occurred while processing the response." });
+      res.status(500).json({
+        error: "An error occurred while processing the response.",
+        ...(config.env.isDevelopment && {
+          details: error instanceof Error ? error.message : String(error),
+        }),
+      });
     }
   }
 };
