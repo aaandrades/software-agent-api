@@ -1,26 +1,20 @@
 import { Request, Response } from "express";
-import { AzureChatOpenAI } from "@langchain/azure-openai";
-import { AzureOpenAIEmbeddings } from "@langchain/azure-openai";
+import { AzureChatOpenAI } from "@langchain/openai";
+import { AzureOpenAIEmbeddings } from "@langchain/openai";
 import { Chroma } from "@langchain/community/vectorstores/chroma";
-
-// Extract instance name from endpoint (remove https:// and .openai.azure.com)
-const extractInstanceName = (endpoint: string | undefined): string => {
-  if (!endpoint) return "";
-  return endpoint.replace("https://", "").replace(".openai.azure.com", "");
-};
 
 const agentModel = new AzureChatOpenAI({
   azureOpenAIApiKey: process.env.AZURE_OPENAI_API_KEY,
-  azureOpenAIApiInstanceName: extractInstanceName(process.env.AZURE_OPENAI_ENDPOINT),
+  azureOpenAIApiInstanceName: process.env.AZURE_OPENAI_INSTANCE_NAME,
   azureOpenAIApiDeploymentName: process.env.AZURE_OPENAI_DEPLOYMENT_NAME,
-  azureOpenAIApiVersion: process.env.AZURE_OPENAI_API_VERSION,
+  azureOpenAIApiVersion: process.env.AZURE_OPENAI_API_VERSION || "2024-08-01-preview",
 });
 
 const embeddings = new AzureOpenAIEmbeddings({
   azureOpenAIApiKey: process.env.AZURE_OPENAI_API_KEY,
-  azureOpenAIApiInstanceName: extractInstanceName(process.env.AZURE_OPENAI_ENDPOINT),
+  azureOpenAIApiInstanceName: process.env.AZURE_OPENAI_INSTANCE_NAME,
   azureOpenAIApiDeploymentName: process.env.AZURE_OPENAI_EMBEDDINGS_DEPLOYMENT_NAME,
-  azureOpenAIApiVersion: process.env.AZURE_OPENAI_API_VERSION,
+  azureOpenAIApiVersion: process.env.AZURE_OPENAI_API_VERSION || "2024-08-01-preview",
 });
 
 const vectorStore = new Chroma(embeddings, {

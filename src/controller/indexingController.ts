@@ -1,16 +1,10 @@
 import { Request, Response } from "express";
 import { RecursiveCharacterTextSplitter } from "langchain/text_splitter";
-import { AzureOpenAIEmbeddings } from "@langchain/azure-openai";
+import { AzureOpenAIEmbeddings } from "@langchain/openai";
 import { Chroma } from "@langchain/community/vectorstores/chroma";
 import fs from "fs";
 import path from "path";
 import { glob } from "glob";
-
-// Extract instance name from endpoint (remove https:// and .openai.azure.com)
-const extractInstanceName = (endpoint: string | undefined): string => {
-  if (!endpoint) return "";
-  return endpoint.replace("https://", "").replace(".openai.azure.com", "");
-};
 
 export const indexingController = async (req: Request, res: Response) => {
   const { repoPath } = req.body;
@@ -20,9 +14,9 @@ export const indexingController = async (req: Request, res: Response) => {
 
   const embeddings = new AzureOpenAIEmbeddings({
     azureOpenAIApiKey: process.env.AZURE_OPENAI_API_KEY,
-    azureOpenAIApiInstanceName: extractInstanceName(process.env.AZURE_OPENAI_ENDPOINT),
+    azureOpenAIApiInstanceName: process.env.AZURE_OPENAI_INSTANCE_NAME,
     azureOpenAIApiDeploymentName: process.env.AZURE_OPENAI_EMBEDDINGS_DEPLOYMENT_NAME,
-    azureOpenAIApiVersion: process.env.AZURE_OPENAI_API_VERSION,
+    azureOpenAIApiVersion: process.env.AZURE_OPENAI_API_VERSION || "2024-08-01-preview",
   });
 
   const vectorStore = new Chroma(embeddings, {
